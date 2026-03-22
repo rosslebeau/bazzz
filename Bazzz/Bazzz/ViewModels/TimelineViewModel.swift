@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 @MainActor
 @Observable
@@ -15,6 +16,7 @@ final class TimelineViewModel {
         totalSleep: 0,
         totalWake: 0
     )
+    var errorMessage: String?
 
     var isEmpty: Bool { periods.isEmpty }
 
@@ -69,6 +71,30 @@ final class TimelineViewModel {
         let today = calendar.startOfDay(for: .now)
         let target = calendar.startOfDay(for: date)
         loadDay(min(target, today))
+    }
+
+    func editEventTimestamp(eventID: UUID, newTimestamp: Date) async {
+        do {
+            try await eventStore.edit(id: eventID, newTimestamp: newTimestamp)
+            recompute()
+        } catch {
+            AppLogger.events.error(
+                "Failed to edit event \(eventID): \(error.localizedDescription)"
+            )
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteEvent(eventID: UUID) async {
+        do {
+            try await eventStore.delete(id: eventID)
+            recompute()
+        } catch {
+            AppLogger.events.error(
+                "Failed to delete event \(eventID): \(error.localizedDescription)"
+            )
+            errorMessage = error.localizedDescription
+        }
     }
 
     func refresh() {

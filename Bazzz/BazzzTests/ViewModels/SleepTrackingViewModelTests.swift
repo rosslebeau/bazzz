@@ -66,38 +66,6 @@ struct SleepTrackingViewModelTests {
         #expect(store.lastAddedEventType == .wokeUp)
     }
 
-    // MARK: - Edit
-
-    @Test func editEventCallsStore() async throws {
-        let (vm, store) = makeViewModel()
-        let event = SleepWakeEvent(
-            timestamp: .now,
-            eventType: .wentToSleep
-        )
-        store.events = [event]
-
-        let newTime = Date(timeIntervalSince1970: 999)
-        try await vm.editTimestamp(eventID: event.id, newTimestamp: newTime)
-
-        #expect(store.editCallCount == 1)
-    }
-
-    // MARK: - Delete
-
-    @Test func deleteEventCallsStore() async throws {
-        let (vm, store) = makeViewModel()
-        let event = SleepWakeEvent(
-            timestamp: .now,
-            eventType: .wentToSleep
-        )
-        store.events = [event]
-
-        try await vm.deleteEvent(id: event.id)
-
-        #expect(store.deleteCallCount == 1)
-        #expect(store.events.isEmpty)
-    }
-
     // MARK: - Elapsed Duration
 
     @Test func elapsedDurationComputesFromLatestEvent() {

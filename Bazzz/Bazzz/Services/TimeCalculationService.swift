@@ -1,8 +1,9 @@
 import Foundation
 import OSLog
 
-struct SleepWakePeriod: Sendable, Identifiable {
-    let id = UUID()
+struct SleepWakePeriod: Sendable, Identifiable, Equatable {
+    let id: String
+    let sourceEventID: UUID?
     let eventType: EventType
     let start: Date
     let end: Date?
@@ -85,6 +86,8 @@ enum TimeCalculationService {
                     isOngoing = true
                 }
                 periods.append(SleepWakePeriod(
+                    id: "\(preceding.id)-\(dayStart.timeIntervalSince1970)",
+                    sourceEventID: preceding.id,
                     eventType: preceding.eventType,
                     start: dayStart,
                     end: periodEnd,
@@ -103,6 +106,8 @@ enum TimeCalculationService {
                 let next = allSorted[nextIndex]
                 let clampedEnd = min(next.timestamp, dayEnd)
                 periods.append(SleepWakePeriod(
+                    id: "\(event.id)-\(event.timestamp.timeIntervalSince1970)",
+                    sourceEventID: event.id,
                     eventType: event.eventType,
                     start: event.timestamp,
                     end: clampedEnd,
@@ -111,6 +116,8 @@ enum TimeCalculationService {
             } else {
                 // Last event — ongoing period
                 periods.append(SleepWakePeriod(
+                    id: "\(event.id)-\(event.timestamp.timeIntervalSince1970)",
+                    sourceEventID: event.id,
                     eventType: event.eventType,
                     start: event.timestamp,
                     end: calendar.isDateInToday(date) ? nil : dayEnd,

@@ -5,6 +5,12 @@ struct TimelineView: View {
     @Bindable var viewModel: TimelineViewModel
 
     @State private var now = Date.now
+    @State private var editingPeriod: SleepWakePeriod?
+    @State private var editTimestamp = Date.now
+    @State private var showEditSheet = false
+    @State private var periodToDelete: SleepWakePeriod?
+    @State private var showDeleteConfirmation = false
+
     private let timer = Timer.publish(
         every: 1,
         on: .main,
@@ -29,6 +35,37 @@ struct TimelineView: View {
                 viewModel.refresh()
             }
         }
+        .sheet(isPresented: $showEditSheet) {
+            editTimestampSheet
+        }
+        .alert(
+            "Delete Event",
+            isPresented: $showDeleteConfirmation
+        ) {
+            Button("Delete", role: .destructive) {
+                if let eventID = periodToDelete?.sourceEventID {
+                    Task { await viewModel.deleteEvent(eventID: eventID) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let period = periodToDelete {
+                Text(
+                    "Delete \(period.eventType.isAsleep ? "sleep" : "wake") event at \(period.start.formatted(date: .omitted, time: .shortened))?"
+                )
+            }
+        }
+        .alert(
+            "Error",
+            isPresented: .init(
+                get: { viewModel.errorMessage != nil },
+                set: { if !$0 { viewModel.errorMessage = nil } }
+            )
+        ) {
+            Button("OK") { viewModel.errorMessage = nil }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
     }
 
     // MARK: - Summary Header
@@ -42,6 +79,8 @@ struct TimelineView: View {
                 Text(viewModel.summary.formattedSleep)
                     .font(.title3)
                     .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
             VStack {
                 Text("Wake")
@@ -50,6 +89,8 @@ struct TimelineView: View {
                 Text(viewModel.summary.formattedWake)
                     .font(.title3)
                     .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
         }
         .padding()
@@ -58,14 +99,35 @@ struct TimelineView: View {
     // MARK: - Period List
 
     private var periodList: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(viewModel.periods) { period in
-                    periodRow(period)
-                    Divider()
+        List(viewModel.periods) { period in
+            periodRow(period)
+                .swipeActions(edge: .trailing) {
+                    if period.sourceEventID != nil {
+                        Button(role: .destructive) {
+                            periodToDelete = period
+                            showDeleteConfirmation = true
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
                 }
-            }
+                .swipeActions(edge: .leading) {
+                    if period.sourceEventID != nil {
+                        Button {
+                            editingPeriod = period
+                            editTimestamp = period.start
+                            showEditSheet = true
+                        } label: {
+                            Label("Edit Time", systemImage: "pencil")
+                        }
+                        .tint(.blue)
+                    }
+                }
+                .listRowInsets(EdgeInsets(
+                    top: 0, leading: 0, bottom: 0, trailing: 0
+                ))
         }
+        .listStyle(.plain)
     }
 
     private func periodRow(_ period: SleepWakePeriod) -> some View {
@@ -117,13 +179,49 @@ struct TimelineView: View {
         return start
     }
 
+    // MARK: - Edit Sheet
+
+    private var editTimestampSheet: some View {
+        NavigationStack {
+            Form {
+                DatePicker(
+                    "New Time",
+                    selection: $editTimestamp,
+                    in: ...Date.now
+                )
+            }
+            .navigationTitle("Edit Event Time")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showEditSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let eventID = editingPeriod?.sourceEventID {
+                            Task {
+                                await viewModel.editEventTimestamp(
+                                    eventID: eventID,
+                                    newTimestamp: editTimestamp
+                                )
+                            }
+                        }
+                        showEditSheet = false
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
     // MARK: - Empty State
 
     private var emptyState: some View {
         ContentUnavailableView(
             "No Events",
             systemImage: "moon.zzz",
-            description: Text("No sleep or wake events recorded for this day.")
+            description: Text(
+                "No sleep or wake events recorded for this day."
+            )
         )
     }
 }

@@ -3,16 +3,7 @@ import SwiftUI
 
 struct SleepTrackingView: View {
     @Bindable var viewModel: SleepTrackingViewModel
-    @State private var showTimestampAdjustment = false
-    @State private var adjustedTimestamp = Date.now
-    @State private var pendingEventType: EventType?
-    @State private var showDeleteConfirmation = false
-    @State private var eventToDelete: SleepWakeEvent?
-    @State private var editingEvent: SleepWakeEvent?
-    @State private var editTimestamp = Date.now
-    @State private var showEditSheet = false
 
-    // Live elapsed timer
     @State private var now = Date.now
     private let timer = Timer.publish(
         every: 1,
@@ -53,27 +44,16 @@ struct SleepTrackingView: View {
                 .fontWeight(.semibold)
 
             VStack(spacing: 16) {
-                Button {
-                    Task {
-                        try? await viewModel.recordEvent(type: .wentToSleep)
-                    }
-                } label: {
-                    Label("Went to Sleep", systemImage: "moon.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
-                Button {
-                    Task {
-                        try? await viewModel.recordEvent(type: .wokeUp)
-                    }
-                } label: {
-                    Label("Woke Up", systemImage: "sun.max.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                stateButton(
+                    label: "Went to Sleep",
+                    icon: "moon.fill",
+                    type: .wentToSleep
+                )
+                stateButton(
+                    label: "Woke Up",
+                    icon: "sun.max.fill",
+                    type: .wokeUp
+                )
             }
             .padding(.horizontal)
         }
@@ -83,31 +63,18 @@ struct SleepTrackingView: View {
     // MARK: - Tracking
 
     private var trackingView: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 32) {
+            Spacer()
+
             currentStateSection
-            toggleActionSection
-            recentEventsSection
+
+            toggleButton
+
+            dailyTotalsSection
+
+            Spacer()
         }
         .padding()
-        .sheet(isPresented: $showTimestampAdjustment) {
-            timestampAdjustmentSheet
-        }
-        .sheet(isPresented: $showEditSheet) {
-            editTimestampSheet
-        }
-        .confirmationDialog(
-            "Delete Event",
-            isPresented: $showDeleteConfirmation,
-            presenting: eventToDelete
-        ) { event in
-            Button("Delete", role: .destructive) {
-                Task { try? await viewModel.deleteEvent(id: event.id) }
-            }
-        } message: { event in
-            Text(
-                "Delete \(event.eventType.label) at \(event.timestamp.formatted(date: .omitted, time: .shortened))?"
-            )
-        }
     }
 
     private var currentStateSection: some View {
@@ -136,128 +103,77 @@ struct SleepTrackingView: View {
         return "\(minutes)m"
     }
 
-    private var toggleActionSection: some View {
-        VStack(spacing: 12) {
-            Button {
-                Task { try? await viewModel.recordToggle() }
-            } label: {
+    private var toggleButton: some View {
+        Button {
+            Task { try? await viewModel.recordToggle() }
+        } label: {
+            HStack(spacing: 12) {
+                Image(
+                    systemName: viewModel.currentState?.isAsleep == true
+                        ? "sun.max.fill" : "moon.fill"
+                )
+                .font(.title2)
                 Text(viewModel.nextActionLabel)
-                    .frame(maxWidth: .infinity)
+                    .font(.title2)
+                    .fontWeight(.semibold)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-
-            Button("Adjust time...") {
-                adjustedTimestamp = .now
-                pendingEventType = viewModel.currentState?.opposite
-                showTimestampAdjustment = true
-            }
-            .font(.footnote)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
         }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 16))
     }
 
-    private var recentEventsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Recent Events")
-                .font(.headline)
-
-            ForEach(viewModel.events.suffix(10).reversed()) { event in
-                HStack {
-                    Image(
-                        systemName: event.eventType.isAsleep
-                            ? "moon.fill" : "sun.max.fill"
-                    )
-                    Text(event.eventType.label)
-                    Spacer()
-                    Text(
-                        event.timestamp.formatted(
-                            date: .abbreviated,
-                            time: .shortened
-                        )
-                    )
+    private var dailyTotalsSection: some View {
+        HStack(spacing: 40) {
+            VStack(spacing: 4) {
+                Image(systemName: "moon.fill")
+                    .foregroundStyle(.indigo)
+                Text("Sleep")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-                .contextMenu {
-                    Button("Edit Time") {
-                        editingEvent = event
-                        editTimestamp = event.timestamp
-                        showEditSheet = true
-                    }
-                    Button("Delete", role: .destructive) {
-                        eventToDelete = event
-                        showDeleteConfirmation = true
-                    }
-                }
+                Text(viewModel.todaySummary.formattedSleep)
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            VStack(spacing: 4) {
+                Image(systemName: "sun.max.fill")
+                    .foregroundStyle(.orange)
+                Text("Wake")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(viewModel.todaySummary.formattedWake)
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
         }
     }
 
-    // MARK: - Sheets
+    // MARK: - Helpers
 
-    private var timestampAdjustmentSheet: some View {
-        NavigationStack {
-            Form {
-                DatePicker(
-                    "Time",
-                    selection: $adjustedTimestamp,
-                    in: ...Date.now
-                )
+    private func stateButton(
+        label: String,
+        icon: String,
+        type: EventType
+    ) -> some View {
+        Button {
+            Task { try? await viewModel.recordEvent(type: type) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.title2)
+                Text(label)
+                    .font(.title2)
+                    .fontWeight(.semibold)
             }
-            .navigationTitle("Adjust Time")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        showTimestampAdjustment = false
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let type = pendingEventType {
-                            Task {
-                                try? await viewModel.recordEvent(
-                                    type: type,
-                                    timestamp: adjustedTimestamp
-                                )
-                            }
-                        }
-                        showTimestampAdjustment = false
-                    }
-                }
-            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
         }
-        .presentationDetents([.medium])
-    }
-
-    private var editTimestampSheet: some View {
-        NavigationStack {
-            Form {
-                DatePicker(
-                    "New Time",
-                    selection: $editTimestamp,
-                    in: ...Date.now
-                )
-            }
-            .navigationTitle("Edit Event Time")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showEditSheet = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let event = editingEvent {
-                            Task {
-                                try? await viewModel.editTimestamp(
-                                    eventID: event.id,
-                                    newTimestamp: editTimestamp
-                                )
-                            }
-                        }
-                        showEditSheet = false
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium])
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 16))
     }
 }

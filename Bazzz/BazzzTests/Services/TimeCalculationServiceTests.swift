@@ -81,18 +81,24 @@ struct TimeCalculationServiceTests {
     @Test func dailyTotalsSum() {
         let periods = [
             SleepWakePeriod(
+                id: UUID().uuidString,
+                sourceEventID: nil,
                 eventType: .wokeUp,
                 start: makeDate(hour: 8),
                 end: makeDate(hour: 10),
                 isOngoing: false
             ),
             SleepWakePeriod(
+                id: UUID().uuidString,
+                sourceEventID: nil,
                 eventType: .wentToSleep,
                 start: makeDate(hour: 10),
                 end: makeDate(hour: 12),
                 isOngoing: false
             ),
             SleepWakePeriod(
+                id: UUID().uuidString,
+                sourceEventID: nil,
                 eventType: .wokeUp,
                 start: makeDate(hour: 12),
                 end: makeDate(hour: 15),

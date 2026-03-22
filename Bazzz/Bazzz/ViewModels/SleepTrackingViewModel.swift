@@ -33,6 +33,14 @@ final class SleepTrackingViewModel {
         return state.opposite.label
     }
 
+    var todaySummary: DaySummary {
+        let periods = TimeCalculationService.computePeriodsForDay(
+            events: eventStore.events,
+            date: .now
+        )
+        return TimeCalculationService.dailyTotals(periods: periods)
+    }
+
     var errorMessage: String?
 
     init(eventStore: any EventStoreProtocol) {
@@ -58,32 +66,6 @@ final class SleepTrackingViewModel {
     func recordToggle(timestamp: Date = .now) async throws {
         guard let state = currentState else { return }
         try await recordEvent(type: state.opposite, timestamp: timestamp)
-    }
-
-    func editTimestamp(eventID: UUID, newTimestamp: Date) async throws {
-        do {
-            try await eventStore.edit(id: eventID, newTimestamp: newTimestamp)
-            AppLogger.events.info("Edited event \(eventID)")
-        } catch {
-            AppLogger.events.error(
-                "Failed to edit event \(eventID): \(error.localizedDescription)"
-            )
-            errorMessage = error.localizedDescription
-            throw error
-        }
-    }
-
-    func deleteEvent(id: UUID) async throws {
-        do {
-            try await eventStore.delete(id: id)
-            AppLogger.events.info("Deleted event \(id)")
-        } catch {
-            AppLogger.events.error(
-                "Failed to delete event \(id): \(error.localizedDescription)"
-            )
-            errorMessage = error.localizedDescription
-            throw error
-        }
     }
 
     func refresh() {

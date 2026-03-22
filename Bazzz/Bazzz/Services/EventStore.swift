@@ -76,15 +76,19 @@ final class EventStore: EventStoreProtocol {
             throw EventStoreError.eventNotFound
         }
 
+        let originalTimestamp = record.timestamp
         record.timestamp = newTimestamp
         try modelContext.save()
         reload()
 
-        // Re-validate alternation after re-sort
         if !validateAlternation() {
+            record.timestamp = originalTimestamp
+            try modelContext.save()
+            reload()
             AppLogger.events.warning(
-                "Alternation invariant violated after editing event \(id) — consecutive same-type events exist"
+                "Rejected edit of event \(id) — would create consecutive same-type events"
             )
+            throw EventStoreError.wouldViolateAlternation
         }
 
         AppLogger.events.info(
@@ -108,6 +112,19 @@ final class EventStore: EventStoreProtocol {
     }
 
     func delete(id: UUID) async throws {
+        let sorted = events.sorted()
+        guard let index = sorted.firstIndex(where: { $0.id == id }) else {
+            throw EventStoreError.eventNotFound
+        }
+        let before = index > 0 ? sorted[index - 1] : nil
+        let after = index < sorted.count - 1 ? sorted[index + 1] : nil
+        if let before, let after, before.eventType == after.eventType {
+            AppLogger.events.warning(
+                "Rejected delete of event \(id) — would create consecutive same-type events"
+            )
+            throw EventStoreError.wouldViolateAlternation
+        }
+
         let targetID = id
         let descriptor = FetchDescriptor<SleepWakeEventRecord>(
             predicate: #Predicate { $0.eventID == targetID }
@@ -198,7 +215,19 @@ final class EventStore: EventStoreProtocol {
     }
 }
 
-enum EventStoreError: Error, Sendable {
+enum EventStoreError: Error, Sendable, LocalizedError {
     case consecutiveSameType
     case eventNotFound
+    case wouldViolateAlternation
+
+    var errorDescription: String? {
+        switch self {
+        case .consecutiveSameType:
+            "Cannot record two events of the same type in a row."
+        case .eventNotFound:
+            "Event not found."
+        case .wouldViolateAlternation:
+            "This change would create two events of the same type in a row."
+        }
+    }
 }
