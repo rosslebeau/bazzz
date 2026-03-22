@@ -1,14 +1,18 @@
 <!--
 Sync Impact Report
-- Version change: [template] → 1.0.0 (initial ratification)
-- Added principles:
-  - I. Testing Correct Behavior
-  - II. Type Safety & Immutable State
-  - III. Logging
-- Added sections:
-  - Technology Stack & Architecture
-  - Design Ownership
-- Removed sections: None (initial version)
+- Version change: 1.0.0 → 2.0.0
+- Modified principles:
+  - II. Type Safety & Immutable State — removed Rust borrow-over-copy
+    rule, added Swift 6 strict concurrency and Sendable guidance
+  - III. Logging — removed web server stdout/rotating-file rule,
+    replaced with os.Logger unified logging; updated performance
+    logging examples from database queries to CloudKit operations
+- Modified sections:
+  - Technology Stack & Architecture — removed Rust/Axum backend,
+    PostgreSQL, Docker Compose, Traefik; replaced with CloudKit
+    public database; project is now a single iOS app, not a monorepo
+- Added sections: None
+- Removed sections: None
 - Templates requiring updates:
   - .specify/templates/plan-template.md ✅ No updates needed —
     Constitution Check section is generic and filled per-plan
@@ -49,55 +53,62 @@ the need for tests that only verify basic assumptions. Immutable
 state ensures consistency and prevents tangled execution paths
 across interfaces.
 
-- All API responses and external data MUST be validated and typed
-  at the boundary.
+- All CloudKit records and external data MUST be validated and
+  typed at the boundary. Raw `CKRecord` field access MUST be
+  wrapped in typed model conversions.
 - State MUST be treated as immutable. Externally-visible functions
   MUST NOT mutate their inputs. Internally visible functions may
   only mutate inputs when significant performance improvement
   opportunities exist.
 - Mutable state MUST NEVER be shared across interface boundaries
-  (components, modules, services). Each interface receives its own
+  (views, view models, services). Each interface receives its own
   copy or an immutable reference.
-- Rust code MUST avoid copying data for temporary access, and
-  instead borrow the data. Copy only when truly needed: long-term
-  access to a snapshot of the data, mutating it into another
-  pipeline or usage, etc.
+- Swift 6 strict concurrency MUST be enforced. All types crossing
+  concurrency boundaries MUST conform to `Sendable`. Actor
+  isolation MUST be used to protect mutable state that requires
+  shared access.
 
 ### III. Logging
 
 The app MUST have a high-quality logging system for development
 debugging and performance monitoring.
 
-- Web server logs MUST be written to both stdout and a rotating
-  file set.
-- Log entries MUST include timestamp, level, source context, and
-  a human-readable message.
-- Performance logging MUST be included: key operations (database
-  queries, API calls, rendering milestones) MUST log execution
-  duration.
-- Log levels (debug, info, warn, error) MUST be used consistently
-  and appropriately.
-- Sensitive data (passwords, tokens, PII) MUST NEVER appear in
-  log output.
+- Logging MUST use the `os.Logger` unified logging system with
+  a per-subsystem and per-category structure.
+- Log entries MUST include level, source context (subsystem and
+  category), and a human-readable message.
+- Performance logging MUST be included: key operations (CloudKit
+  fetches, saves, sync events, view rendering milestones) MUST
+  log execution duration.
+- Log levels (debug, info, notice, error, fault) MUST be used
+  consistently and appropriately per Apple's unified logging
+  conventions.
+- Sensitive data (tokens, PII) MUST NEVER appear in log output.
+  Use privacy-redacted interpolation for any user-identifiable
+  values.
 
 ## Technology Stack & Architecture
 
-Bazzz is a monorepo for all parts of a dog sleep/wake tracking app.
+Bazzz is an iOS app for tracking dog Baz's sleep and wake
+times/windows.
 
-**Frontend (iOS)**:
+**Platform**:
 - Native iOS app, minimum deployment target iOS 26
-- Swift 6, SwiftUI
+- Swift 6 with strict concurrency enabled
+- SwiftUI
 - MVVM architecture with `@Observable`
 - Swift Package Manager for dependency management
 
-**Backend**:
-- Rust web server using Axum (no server-rendered frontend)
-- PostgreSQL for persistent storage
-- Docker Compose bundles the server and database
-- Traefik for development network routing
+**Persistence & Sync**:
+- CloudKit public database as the sole data store
+- Single app-wide container shared across all devices
+- No user authentication — all users can read and write
+- CloudKit handles sync and conflict resolution
 
-**Monorepo Layout**: iOS app and backend server coexist in the same
-repository. Each component has its own build toolchain and test suite.
+**Distribution**:
+- Private distribution only (not published to the App Store)
+- Installed exclusively on devices owned by the developer and
+  their spouse
 
 ## Design Ownership
 
@@ -126,4 +137,4 @@ It supersedes conflicting guidance found elsewhere.
 - **Complexity justification**: Any deviation from these principles
   MUST be documented with a rationale and approved.
 
-**Version**: 1.0.0 | **Ratified**: 2026-03-21 | **Last Amended**: 2026-03-21
+**Version**: 2.0.0 | **Ratified**: 2026-03-21 | **Last Amended**: 2026-03-21
