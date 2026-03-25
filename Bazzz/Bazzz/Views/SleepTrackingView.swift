@@ -79,11 +79,21 @@ struct SleepTrackingView: View {
         .padding()
     }
 
+    // Unique phase offsets per letter for the vibration animation.
+    // Each letter gets independent x/y phases so they jitter in different directions.
+    private static let vibrationPhases: [(x: Double, y: Double)] = [
+        (1.3, 4.7), (3.9, 0.8), (5.2, 2.6), (0.5, 5.9), (4.1, 1.4),
+    ]
+
     private var currentStateSection: some View {
         VStack(spacing: 8) {
             if let state = viewModel.currentState {
-                let label = state.isAsleep ? "Asleep" : "Awake"
-                waveText(label, isAnimating: syncState.displayMode == .syncing)
+                let isSyncing = syncState.displayMode == .syncing
+                if state.isAsleep {
+                    waveText("Asleep", isAnimating: isSyncing)
+                } else {
+                    vibrateText("Awake", isAnimating: isSyncing)
+                }
 
                 Text(elapsedText)
                     .font(.title3)
@@ -100,6 +110,25 @@ struct SleepTrackingView: View {
                 ForEach(Array(text.enumerated()), id: \.offset) { index, character in
                     Text(String(character))
                         .offset(y: isAnimating ? sin(time * 4 + Double(index) * 0.6) * 5 : 0)
+                }
+            }
+            .font(.largeTitle)
+            .fontWeight(.bold)
+            .animation(.easeOut(duration: 0.3), value: isAnimating)
+        }
+    }
+
+    private func vibrateText(_ text: String, isAnimating: Bool) -> some View {
+        SwiftUI.TimelineView(.animation(paused: !isAnimating)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 0) {
+                ForEach(Array(text.enumerated()), id: \.offset) { index, character in
+                    let phases = Self.vibrationPhases[index]
+                    Text(String(character))
+                        .offset(
+                            x: isAnimating ? sin(time * 22 + phases.x) * 0.9 : 0,
+                            y: isAnimating ? sin(time * 30 + phases.y) * 0.9 : 0
+                        )
                 }
             }
             .font(.largeTitle)
