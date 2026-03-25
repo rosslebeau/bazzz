@@ -99,7 +99,7 @@ struct TimelineView: View {
     // MARK: - Period List
 
     private var periodList: some View {
-        List(viewModel.periods) { period in
+        List(viewModel.periods.reversed()) { period in
             periodRow(period)
                 .swipeActions(edge: .trailing) {
                     if period.sourceEventID != nil {
@@ -124,7 +124,7 @@ struct TimelineView: View {
                     }
                 }
                 .listRowInsets(EdgeInsets(
-                    top: 0, leading: 0, bottom: 0, trailing: 0
+                    top: 0, leading: 16, bottom: 0, trailing: 16
                 ))
         }
         .listStyle(.plain)
@@ -157,7 +157,6 @@ struct TimelineView: View {
                 .monospacedDigit()
                 .contentTransition(.numericText())
         }
-        .padding(.horizontal)
         .padding(.vertical, 10)
     }
 
