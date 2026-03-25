@@ -6,6 +6,8 @@ import OSLog
 @Observable
 final class SleepTrackingViewModel {
     private let eventStore: any EventStoreProtocol
+    private var lastRefreshedEvents: [SleepWakeEvent] = []
+    private var cachedPeriods: [SleepWakePeriod] = []
 
     var isFirstLaunch: Bool {
         eventStore.events.isEmpty
@@ -33,18 +35,13 @@ final class SleepTrackingViewModel {
         return state.opposite.label
     }
 
-    var todaySummary: DaySummary {
-        let periods = TimeCalculationService.computePeriodsForDay(
-            events: eventStore.events,
-            date: .now
-        )
-        return TimeCalculationService.dailyTotals(periods: periods)
-    }
+    private(set) var todaySummary = DaySummary(totalSleep: 0, totalWake: 0)
 
     var errorMessage: String?
 
     init(eventStore: any EventStoreProtocol) {
         self.eventStore = eventStore
+        recompute()
     }
 
     func recordEvent(
@@ -54,6 +51,7 @@ final class SleepTrackingViewModel {
         do {
             try await eventStore.add(eventType: type, timestamp: timestamp)
             AppLogger.events.info("Recorded \(type.rawValue)")
+            recompute()
         } catch {
             AppLogger.events.error(
                 "Failed to record \(type.rawValue): \(error.localizedDescription)"
@@ -68,9 +66,33 @@ final class SleepTrackingViewModel {
         try await recordEvent(type: state.opposite, timestamp: timestamp)
     }
 
+    /// Cheap refresh: recomputes periods only if events changed,
+    /// then updates the summary totals for ongoing period duration.
+    func refreshTotals() {
+        let currentEvents = eventStore.events
+        if currentEvents != lastRefreshedEvents {
+            recompute()
+        } else {
+            todaySummary = TimeCalculationService.dailyTotals(
+                periods: cachedPeriods
+            )
+        }
+    }
+
+    /// Full recompute of periods and summary.
     func refresh() {
-        // Triggers re-evaluation of computed properties by
-        // accessing the store (which is @Observable)
-        _ = eventStore.events
+        recompute()
+    }
+
+    private func recompute() {
+        let currentEvents = eventStore.events
+        lastRefreshedEvents = currentEvents
+        cachedPeriods = TimeCalculationService.computePeriodsForDay(
+            events: currentEvents,
+            date: .now
+        )
+        todaySummary = TimeCalculationService.dailyTotals(
+            periods: cachedPeriods
+        )
     }
 }

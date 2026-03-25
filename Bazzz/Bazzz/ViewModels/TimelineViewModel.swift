@@ -7,6 +7,7 @@ import OSLog
 final class TimelineViewModel {
     private let eventStore: any EventStoreProtocol
     private let calendar = Calendar.current
+    private var lastRefreshedEvents: [SleepWakeEvent] = []
 
     private(set) var selectedDate: Date = Calendar.current.startOfDay(
         for: .now
@@ -44,6 +45,7 @@ final class TimelineViewModel {
 
     func loadDay(_ date: Date) {
         selectedDate = calendar.startOfDay(for: date)
+        lastRefreshedEvents = []
         recompute()
     }
 
@@ -97,13 +99,21 @@ final class TimelineViewModel {
         }
     }
 
+    /// Cheap refresh: recomputes periods only if events changed,
+    /// then updates the summary totals for ongoing period duration.
     func refresh() {
-        recompute()
+        let currentEvents = eventStore.events
+        if currentEvents != lastRefreshedEvents {
+            recompute()
+        } else if periods.contains(where: \.isOngoing) {
+            summary = TimeCalculationService.dailyTotals(periods: periods)
+        }
     }
 
     private func recompute() {
+        lastRefreshedEvents = eventStore.events
         periods = TimeCalculationService.computePeriodsForDay(
-            events: eventStore.events,
+            events: lastRefreshedEvents,
             date: selectedDate
         )
         summary = TimeCalculationService.dailyTotals(periods: periods)

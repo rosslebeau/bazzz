@@ -21,6 +21,7 @@ struct SleepTrackingView: View {
         }
         .onReceive(timer) { _ in
             now = .now
+            viewModel.refreshTotals()
         }
         .alert(
             "Error",
