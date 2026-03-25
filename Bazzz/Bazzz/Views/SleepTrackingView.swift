@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SleepTrackingView: View {
     @Bindable var viewModel: SleepTrackingViewModel
+    let syncState: SyncIndicatorState
 
     @State private var now = Date.now
     private let timer = Timer.publish(
@@ -81,15 +82,29 @@ struct SleepTrackingView: View {
     private var currentStateSection: some View {
         VStack(spacing: 8) {
             if let state = viewModel.currentState {
-                Text(state.isAsleep ? "Asleep" : "Awake")
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
+                let label = state.isAsleep ? "Asleep" : "Awake"
+                waveText(label, isAnimating: syncState.displayMode == .syncing)
 
                 Text(elapsedText)
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
+        }
+    }
+
+    private func waveText(_ text: String, isAnimating: Bool) -> some View {
+        SwiftUI.TimelineView(.animation(paused: !isAnimating)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 0) {
+                ForEach(Array(text.enumerated()), id: \.offset) { index, character in
+                    Text(String(character))
+                        .offset(y: isAnimating ? sin(time * 4 + Double(index) * 0.6) * 5 : 0)
+                }
+            }
+            .font(.largeTitle)
+            .fontWeight(.bold)
+            .animation(.easeOut(duration: 0.3), value: isAnimating)
         }
     }
 

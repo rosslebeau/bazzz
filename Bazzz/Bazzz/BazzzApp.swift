@@ -70,7 +70,7 @@ struct BazzzApp: App {
             syncMonitor: monitor
         )
 
-        let indicatorState = SyncIndicatorState(syncMonitor: monitor)
+        let indicatorState = SyncIndicatorState(syncMonitor: monitor, minimumDisplayDuration: .seconds(10)) // TODO: revert to default
         monitor.onPhaseChange = { [weak indicatorState] in
             indicatorState?.update()
         }
@@ -99,7 +99,7 @@ struct BazzzApp: App {
         WindowGroup {
             TabView {
                 Tab("Track", systemImage: "pawprint.fill") {
-                    SleepTrackingView(viewModel: sleepTrackingVM)
+                    SleepTrackingView(viewModel: sleepTrackingVM, syncState: syncIndicatorState)
                 }
                 Tab("Timeline", systemImage: "clock.fill") {
                     TimelineView(viewModel: timelineVM)

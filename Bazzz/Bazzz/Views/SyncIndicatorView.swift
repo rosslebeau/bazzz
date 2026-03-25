@@ -20,10 +20,7 @@ struct SyncIndicatorView: View {
     private var indicator: some View {
         switch state.displayMode {
         case .syncing:
-            ProgressView()
-                .controlSize(.regular)
-                .tint(goldenBrown)
-                .scaleEffect(1.5)
+            EmptyView()
         case .failed:
             Image(systemName: "exclamationmark.icloud")
                 .font(.footnote)
