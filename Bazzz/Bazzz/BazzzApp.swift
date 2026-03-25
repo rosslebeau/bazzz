@@ -15,6 +15,8 @@ struct BazzzApp: App {
     @State private var notificationSettingsVM: NotificationSettingsViewModel
     @State private var notificationDelegate: NotificationDelegate
     @State private var notificationService: NotificationService
+    @State private var syncMonitor: SyncMonitor
+    @State private var syncIndicatorState: SyncIndicatorState
 
     init() {
         let schema = Schema([
@@ -61,8 +63,19 @@ struct BazzzApp: App {
 
         let notifDelegate = NotificationDelegate(modelContext: context)
 
-        let subManager = CloudKitSubscriptionManager(eventStore: store)
+        let monitor = SyncMonitor()
 
+        let subManager = CloudKitSubscriptionManager(
+            eventStore: store,
+            syncMonitor: monitor
+        )
+
+        let indicatorState = SyncIndicatorState(syncMonitor: monitor)
+        monitor.onPhaseChange = { [weak indicatorState] in
+            indicatorState?.update()
+        }
+        self._syncMonitor = State(initialValue: monitor)
+        self._syncIndicatorState = State(initialValue: indicatorState)
         self._eventStore = State(initialValue: store)
         self._subscriptionManager = State(initialValue: subManager)
         self._sleepTrackingVM = State(
@@ -99,6 +112,10 @@ struct BazzzApp: App {
                     }
                 }
             }
+            .overlay(alignment: .top) {
+                SyncIndicatorView(state: syncIndicatorState)
+                    .padding(.top, 60)
+            }
             .task {
                 UNUserNotificationCenter.current().delegate =
                     notificationDelegate
@@ -106,14 +123,10 @@ struct BazzzApp: App {
                 _ = await notificationService.requestPermission()
                 appDelegate.subscriptionManager = subscriptionManager
                 await subscriptionManager.registerSubscriptions()
-                do {
+                await syncMonitor.trackSync { [eventStore, notificationSettingsVM] in
                     try await eventStore.fetchAll()
-                } catch {
-                    AppLogger.sync.error(
-                        "Initial CloudKit fetch failed: \(error.localizedDescription)"
-                    )
+                    await notificationSettingsVM.fetchFromCloudKit()
                 }
-                await notificationSettingsVM.fetchFromCloudKit()
                 timelineVM.loadToday()
             }
             .onReceive(
@@ -122,14 +135,10 @@ struct BazzzApp: App {
                 )
             ) { _ in
                 Task {
-                    do {
+                    await syncMonitor.trackSync { [eventStore, notificationSettingsVM] in
                         try await eventStore.fetchAll()
-                    } catch {
-                        AppLogger.sync.error(
-                            "Foreground CloudKit fetch failed: \(error.localizedDescription)"
-                        )
+                        await notificationSettingsVM.fetchFromCloudKit()
                     }
-                    await notificationSettingsVM.fetchFromCloudKit()
                     timelineVM.refresh()
                 }
             }

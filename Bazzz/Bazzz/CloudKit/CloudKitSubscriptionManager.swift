@@ -6,6 +6,7 @@ import UIKit
 final class CloudKitSubscriptionManager: Sendable {
     private let containerIdentifier: String
     private let eventStore: EventStore
+    private let syncMonitor: SyncMonitor
     private var _database: CKDatabase?
 
     private var database: CKDatabase {
@@ -18,10 +19,12 @@ final class CloudKitSubscriptionManager: Sendable {
 
     init(
         containerIdentifier: String = "iCloud.com.bazzz.app",
-        eventStore: EventStore
+        eventStore: EventStore,
+        syncMonitor: SyncMonitor
     ) {
         self.containerIdentifier = containerIdentifier
         self.eventStore = eventStore
+        self.syncMonitor = syncMonitor
     }
 
     func registerSubscriptions() async {
@@ -45,7 +48,9 @@ final class CloudKitSubscriptionManager: Sendable {
         guard notification?.notificationType == .query else { return }
 
         AppLogger.sync.notice("Received CloudKit push notification")
-        try? await eventStore.fetchAll()
+        await syncMonitor.trackSync { [eventStore] in
+            try await eventStore.fetchAll()
+        }
     }
 
     private func registerSubscription(
