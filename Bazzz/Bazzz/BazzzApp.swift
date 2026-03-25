@@ -1,3 +1,4 @@
+import OSLog
 import SwiftData
 import SwiftUI
 import UIKit
@@ -5,6 +6,8 @@ import UserNotifications
 
 @main
 struct BazzzApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     @State private var eventStore: EventStore
     @State private var subscriptionManager: CloudKitSubscriptionManager
     @State private var sleepTrackingVM: SleepTrackingViewModel
@@ -30,9 +33,9 @@ struct BazzzApp: App {
                 configurations: [config]
             )
         } catch {
-            // Log the error - this can fail on simulator without proper iCloud account
-            print("ModelContainer error: \(error)")
-            // Fall back to in-memory storage
+            AppLogger.sync.error(
+                "ModelContainer failed: \(error.localizedDescription)"
+            )
             let fallbackConfig = ModelConfiguration(
                 schema: schema,
                 isStoredInMemoryOnly: true,
@@ -101,8 +104,15 @@ struct BazzzApp: App {
                     notificationDelegate
                 NotificationDelegate.registerCategories()
                 _ = await notificationService.requestPermission()
+                appDelegate.subscriptionManager = subscriptionManager
                 await subscriptionManager.registerSubscriptions()
-                try? await eventStore.fetchAll()
+                do {
+                    try await eventStore.fetchAll()
+                } catch {
+                    AppLogger.sync.error(
+                        "Initial CloudKit fetch failed: \(error.localizedDescription)"
+                    )
+                }
                 await notificationSettingsVM.fetchFromCloudKit()
                 timelineVM.loadToday()
             }
@@ -112,7 +122,13 @@ struct BazzzApp: App {
                 )
             ) { _ in
                 Task {
-                    try? await eventStore.fetchAll()
+                    do {
+                        try await eventStore.fetchAll()
+                    } catch {
+                        AppLogger.sync.error(
+                            "Foreground CloudKit fetch failed: \(error.localizedDescription)"
+                        )
+                    }
                     await notificationSettingsVM.fetchFromCloudKit()
                     timelineVM.refresh()
                 }

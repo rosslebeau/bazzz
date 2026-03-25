@@ -25,7 +25,7 @@ actor CloudKitService: CloudKitServiceProtocol {
         do {
             let saved = try await db.save(record)
             let duration = ContinuousClock.now - start
-            AppLogger.cloudkit.info(
+            AppLogger.cloudkit.notice(
                 "Saved \(record.recordType) in \(duration)"
             )
             return saved
@@ -81,7 +81,7 @@ actor CloudKitService: CloudKitServiceProtocol {
             cursor = nextCursor
         }
         let duration = ContinuousClock.now - start
-        AppLogger.cloudkit.info(
+        AppLogger.cloudkit.notice(
             "Fetched \(allRecords.count) \(recordType) records in \(duration)"
         )
         return allRecords

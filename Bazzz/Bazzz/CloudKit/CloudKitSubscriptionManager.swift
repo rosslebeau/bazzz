@@ -44,7 +44,7 @@ final class CloudKitSubscriptionManager: Sendable {
         )
         guard notification?.notificationType == .query else { return }
 
-        AppLogger.sync.info("Received CloudKit push notification")
+        AppLogger.sync.notice("Received CloudKit push notification")
         try? await eventStore.fetchAll()
     }
 
@@ -65,11 +65,11 @@ final class CloudKitSubscriptionManager: Sendable {
 
         do {
             try await database.save(subscription)
-            AppLogger.sync.info(
+            AppLogger.sync.notice(
                 "Registered subscription '\(id)' for \(recordType)"
             )
         } catch let error as CKError where error.code == .serverRejectedRequest {
-            AppLogger.sync.debug(
+            AppLogger.sync.notice(
                 "Subscription '\(id)' already exists"
             )
         } catch {

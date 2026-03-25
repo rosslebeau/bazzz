@@ -53,11 +53,15 @@ final class EventStore: EventStoreProtocol {
         )
 
         Task {
-            let ckRecord = event.toCKRecord(systemFields: nil)
-            let saved = try? await cloudKitService.save(ckRecord)
-            if let saved {
+            do {
+                let ckRecord = event.toCKRecord(systemFields: nil)
+                let saved = try await cloudKitService.save(ckRecord)
                 record.systemFields = saved.archivedSystemFields
                 try? modelContext.save()
+            } catch {
+                AppLogger.cloudkit.error(
+                    "Failed to save event to CloudKit: \(error.localizedDescription)"
+                )
             }
         }
 
@@ -102,11 +106,15 @@ final class EventStore: EventStoreProtocol {
             createdAt: record.createdAt
         )
         Task {
-            let ckRecord = event.toCKRecord(systemFields: record.systemFields)
-            let saved = try? await cloudKitService.save(ckRecord)
-            if let saved {
+            do {
+                let ckRecord = event.toCKRecord(systemFields: record.systemFields)
+                let saved = try await cloudKitService.save(ckRecord)
                 record.systemFields = saved.archivedSystemFields
                 try? modelContext.save()
+            } catch {
+                AppLogger.cloudkit.error(
+                    "Failed to update event in CloudKit: \(error.localizedDescription)"
+                )
             }
         }
     }
@@ -178,7 +186,7 @@ final class EventStore: EventStoreProtocol {
         reload()
 
         let duration = ContinuousClock.now - start
-        AppLogger.sync.info(
+        AppLogger.sync.notice(
             "Full sync complete: \(self.events.count) events in \(duration)"
         )
     }

@@ -1,6 +1,6 @@
 import OSLog
 
-enum AppLogger {
+enum AppLogger: Sendable {
     static let subsystem = "com.bazzz.app"
 
     static let cloudkit = Logger(subsystem: subsystem, category: "cloudkit")
