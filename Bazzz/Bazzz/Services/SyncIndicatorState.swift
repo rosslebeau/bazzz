@@ -21,7 +21,7 @@ final class SyncIndicatorState {
 
     init(
         syncMonitor: any SyncMonitorProtocol,
-        minimumDisplayDuration: Duration = .seconds(1.5),
+        minimumDisplayDuration: Duration = .seconds(1.0),
         failureDismissDuration: Duration = .seconds(2.5)
     ) {
         self.syncMonitor = syncMonitor

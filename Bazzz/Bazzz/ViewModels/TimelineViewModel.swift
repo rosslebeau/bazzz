@@ -41,6 +41,19 @@ final class TimelineViewModel {
 
     init(eventStore: any EventStoreProtocol) {
         self.eventStore = eventStore
+        observeEventChanges()
+    }
+
+    private func observeEventChanges() {
+        withObservationTracking {
+            _ = eventStore.events
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.refresh()
+                self.observeEventChanges()
+            }
+        }
     }
 
     func loadDay(_ date: Date) {

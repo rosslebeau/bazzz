@@ -128,8 +128,8 @@ struct SleepTrackingView: View {
                     let phases = Self.vibrationPhases[index]
                     Text(String(character))
                         .offset(
-                            x: isAnimating ? sin(time * 22 + phases.x) * 0.9 : 0,
-                            y: isAnimating ? sin(time * 30 + phases.y) * 0.9 : 0
+                            x: isAnimating ? sin(time * 20 + phases.x) * 0.8 : 0,
+                            y: isAnimating ? sin(time * 28 + phases.y) * 0.8 : 0
                         )
                 }
             }
