@@ -27,6 +27,7 @@ final class EventStore: EventStoreProtocol {
     ) {
         self.modelContext = modelContext
         self.cloudKitService = cloudKitService
+        reload()
     }
 
     func add(eventType: EventType, timestamp: Date) async throws {

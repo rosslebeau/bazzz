@@ -37,7 +37,7 @@ struct NotificationSettingsView: View {
             .onDelete { offsets in
                 for index in offsets {
                     let rule = viewModel.rules[index]
-                    Task { await viewModel.deleteRule(id: rule.id) }
+                    viewModel.deleteRule(id: rule.id)
                 }
             }
 
@@ -62,7 +62,7 @@ struct NotificationSettingsView: View {
             Spacer()
             Toggle("", isOn: .init(
                 get: { rule.isEnabled },
-                set: { _ in Task { await viewModel.toggleRule(id: rule.id) } }
+                set: { _ in viewModel.toggleRule(id: rule.id) }
             ))
             .labelsHidden()
         }
@@ -80,9 +80,7 @@ struct NotificationSettingsView: View {
             }
             Slider(value: $snoozeMinutes, in: 1...60, step: 1)
                 .onChange(of: snoozeMinutes) { _, newValue in
-                    Task {
-                        await viewModel.updateSnoozeInterval(newValue * 60)
-                    }
+                    viewModel.updateSnoozeInterval(newValue * 60)
                 }
         } header: {
             Text("Snooze")
@@ -117,12 +115,10 @@ struct NotificationSettingsView: View {
                             newRuleHours * 3600 + newRuleMinutes * 60
                         )
                         guard seconds > 0 else { return }
-                        Task {
-                            await viewModel.addRule(
-                                monitoredState: newRuleState,
-                                durationThreshold: seconds
-                            )
-                        }
+                        viewModel.addRule(
+                            monitoredState: newRuleState,
+                            durationThreshold: seconds
+                        )
                         showAddRule = false
                     }
                 }

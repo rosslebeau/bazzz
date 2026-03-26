@@ -7,29 +7,25 @@ final class NotificationRuleRecord {
     var monitoredStateRaw: String
     var durationThreshold: Double
     var isEnabled: Bool
-    var systemFields: Data?
 
     init(
         ruleID: UUID,
         monitoredStateRaw: String,
         durationThreshold: Double,
-        isEnabled: Bool,
-        systemFields: Data? = nil
+        isEnabled: Bool
     ) {
         self.ruleID = ruleID
         self.monitoredStateRaw = monitoredStateRaw
         self.durationThreshold = durationThreshold
         self.isEnabled = isEnabled
-        self.systemFields = systemFields
     }
 
-    convenience init(from rule: NotificationRule, systemFields: Data? = nil) {
+    convenience init(from rule: NotificationRule) {
         self.init(
             ruleID: rule.id,
             monitoredStateRaw: rule.monitoredState.rawValue,
             durationThreshold: rule.durationThreshold,
-            isEnabled: rule.isEnabled,
-            systemFields: systemFields
+            isEnabled: rule.isEnabled
         )
     }
 

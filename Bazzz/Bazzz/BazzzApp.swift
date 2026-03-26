@@ -79,15 +79,14 @@ struct BazzzApp: App {
         self._eventStore = State(initialValue: store)
         self._subscriptionManager = State(initialValue: subManager)
         self._sleepTrackingVM = State(
-            initialValue: SleepTrackingViewModel(eventStore: store)
+            initialValue: SleepTrackingViewModel(eventStore: store, syncMonitor: monitor)
         )
         self._timelineVM = State(
             initialValue: TimelineViewModel(eventStore: store)
         )
         self._notificationSettingsVM = State(
             initialValue: NotificationSettingsViewModel(
-                modelContext: context,
-                cloudKitService: cloudKitService
+                modelContext: context
             )
         )
         self._notificationDelegate = State(initialValue: notifDelegate)
@@ -123,9 +122,8 @@ struct BazzzApp: App {
                 _ = await notificationService.requestPermission()
                 appDelegate.subscriptionManager = subscriptionManager
                 await subscriptionManager.registerSubscriptions()
-                await syncMonitor.trackSync { [eventStore, notificationSettingsVM] in
+                await syncMonitor.trackSync { [eventStore] in
                     try await eventStore.fetchAll()
-                    await notificationSettingsVM.fetchFromCloudKit()
                 }
                 timelineVM.loadToday()
             }
@@ -134,10 +132,10 @@ struct BazzzApp: App {
                     for: UIScene.didActivateNotification
                 )
             ) { _ in
+                guard syncMonitor.hasCompletedInitialFetch else { return }
                 Task {
-                    await syncMonitor.trackSync { [eventStore, notificationSettingsVM] in
+                    await syncMonitor.trackSync { [eventStore] in
                         try await eventStore.fetchAll()
-                        await notificationSettingsVM.fetchFromCloudKit()
                     }
                     timelineVM.refresh()
                 }

@@ -6,11 +6,12 @@ import OSLog
 @Observable
 final class SleepTrackingViewModel {
     private let eventStore: any EventStoreProtocol
+    private let syncMonitor: any SyncMonitorProtocol
     private var lastRefreshedEvents: [SleepWakeEvent] = []
     private var cachedPeriods: [SleepWakePeriod] = []
 
     var isFirstLaunch: Bool {
-        eventStore.events.isEmpty
+        eventStore.events.isEmpty && syncMonitor.hasCompletedInitialFetch
     }
 
     var currentState: EventType? {
@@ -39,8 +40,9 @@ final class SleepTrackingViewModel {
 
     var errorMessage: String?
 
-    init(eventStore: any EventStoreProtocol) {
+    init(eventStore: any EventStoreProtocol, syncMonitor: any SyncMonitorProtocol) {
         self.eventStore = eventStore
+        self.syncMonitor = syncMonitor
         recompute()
     }
 

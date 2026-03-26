@@ -14,7 +14,9 @@ struct SleepTrackingView: View {
 
     var body: some View {
         Group {
-            if viewModel.isFirstLaunch {
+            if viewModel.events.isEmpty && !viewModel.isFirstLaunch {
+                Color.clear
+            } else if viewModel.isFirstLaunch {
                 firstLaunchView
             } else {
                 trackingView

@@ -1,4 +1,3 @@
-import CloudKit
 import Foundation
 import Testing
 @testable import Bazzz
@@ -15,28 +14,6 @@ struct NotificationRuleTests {
         #expect(rule.monitoredState == .awake)
         #expect(rule.durationThreshold == 7200)
         #expect(rule.isEnabled == true)
-    }
-
-    // MARK: - CloudKitRecordable Round-Trip
-
-    @Test func cloudKitRoundTrip() throws {
-        let original = NotificationRule(
-            monitoredState: .asleep,
-            durationThreshold: 3600,
-            isEnabled: false
-        )
-        let ckRecord = original.toCKRecord(systemFields: nil)
-
-        #expect(ckRecord.recordType == NotificationRule.recordType)
-        #expect(ckRecord["monitoredState"] as? String == "asleep")
-        #expect(ckRecord["durationThreshold"] as? Double == 3600)
-        #expect(ckRecord["isEnabled"] as? Int64 == 0)
-
-        let restored = try NotificationRule(record: ckRecord)
-        #expect(restored.id == original.id)
-        #expect(restored.monitoredState == .asleep)
-        #expect(restored.durationThreshold == 3600)
-        #expect(restored.isEnabled == false)
     }
 
     // MARK: - SwiftData Record Mapping

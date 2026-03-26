@@ -5,27 +5,20 @@ import SwiftData
 final class NotificationSettingsRecord {
     var settingsID: String
     var defaultSnoozeInterval: Double
-    var systemFields: Data?
 
     init(
         settingsID: String = NotificationSettings.defaultID,
         defaultSnoozeInterval: Double = NotificationSettings
-            .defaultSnoozeInterval,
-        systemFields: Data? = nil
+            .defaultSnoozeInterval
     ) {
         self.settingsID = settingsID
         self.defaultSnoozeInterval = defaultSnoozeInterval
-        self.systemFields = systemFields
     }
 
-    convenience init(
-        from settings: NotificationSettings,
-        systemFields: Data? = nil
-    ) {
+    convenience init(from settings: NotificationSettings) {
         self.init(
             settingsID: settings.id,
-            defaultSnoozeInterval: settings.defaultSnoozeInterval,
-            systemFields: systemFields
+            defaultSnoozeInterval: settings.defaultSnoozeInterval
         )
     }
 
