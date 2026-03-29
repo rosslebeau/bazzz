@@ -129,6 +129,28 @@ struct EventStoreTests {
         #expect(todayEvents.first?.eventType == .wokeUp)
     }
 
+    // MARK: - Sync Deletion
+
+    @Test func fetchAllRemovesLocalRecordsDeletedFromCloudKit() async throws {
+        let (store, mockCloudKit) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        #expect(store.events.count == 2)
+
+        // Simulate CloudKit only returning the first event (second was deleted on another device)
+        let survivingEvent = store.events.sorted().first!
+        let ckRecord = survivingEvent.toCKRecord(systemFields: nil)
+        mockCloudKit.fetchResult = [ckRecord]
+
+        try await store.fetchAll()
+
+        #expect(store.events.count == 1)
+        #expect(store.events.first?.id == survivingEvent.id)
+    }
+
     // MARK: - CloudKit Integration
 
     @Test func addEventSavesToCloudKit() async throws {

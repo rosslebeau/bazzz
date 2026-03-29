@@ -164,10 +164,12 @@ final class EventStore: EventStoreProtocol {
                 NSSortDescriptor(key: "timestamp", ascending: true)
             ]
         )
+        var remoteIDs: Set<UUID> = []
         for ckRecord in ckRecords {
             guard let event = try? SleepWakeEvent(record: ckRecord) else {
                 continue
             }
+            remoteIDs.insert(event.id)
             let eventID = event.id
             let descriptor = FetchDescriptor<SleepWakeEventRecord>(
                 predicate: #Predicate { record in record.eventID == eventID }
@@ -183,6 +185,14 @@ final class EventStore: EventStoreProtocol {
                 modelContext.insert(newRecord)
             }
         }
+
+        // Remove local records that no longer exist in CloudKit
+        let allLocalDescriptor = FetchDescriptor<SleepWakeEventRecord>()
+        let allLocal = (try? modelContext.fetch(allLocalDescriptor)) ?? []
+        for localRecord in allLocal where !remoteIDs.contains(localRecord.eventID) {
+            modelContext.delete(localRecord)
+        }
+
         try modelContext.save()
         reload()
 
