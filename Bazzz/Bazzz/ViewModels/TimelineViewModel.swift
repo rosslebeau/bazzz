@@ -2,6 +2,29 @@ import Foundation
 import Observation
 import OSLog
 
+enum DateSelection: Equatable, Sendable {
+    case today
+    case specific(Date)
+
+    var resolvedDate: Date {
+        switch self {
+        case .today:
+            Calendar.current.startOfDay(for: .now)
+        case .specific(let date):
+            date
+        }
+    }
+
+    var isToday: Bool {
+        switch self {
+        case .today:
+            true
+        case .specific:
+            false
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class TimelineViewModel {
@@ -9,9 +32,7 @@ final class TimelineViewModel {
     private let calendar = Calendar.current
     private var lastRefreshedEvents: [SleepWakeEvent] = []
 
-    private(set) var selectedDate: Date = Calendar.current.startOfDay(
-        for: .now
-    )
+    private(set) var dateSelection: DateSelection = .today
     private(set) var periods: [SleepWakePeriod] = []
     private(set) var summary: DaySummary = DaySummary(
         totalSleep: 0,
@@ -19,24 +40,23 @@ final class TimelineViewModel {
     )
     var errorMessage: String?
 
+    var selectedDate: Date { dateSelection.resolvedDate }
+
     var isEmpty: Bool { periods.isEmpty }
 
-    var isToday: Bool {
-        calendar.isDateInToday(selectedDate)
-    }
+    var isToday: Bool { dateSelection.isToday }
 
-    var canNavigateForward: Bool {
-        !isToday
-    }
+    var canNavigateForward: Bool { !isToday }
 
     var dateTitle: String {
         if isToday {
             return "Today"
         }
-        if calendar.isDateInYesterday(selectedDate) {
+        let date = selectedDate
+        if calendar.isDateInYesterday(date) {
             return "Yesterday"
         }
-        return selectedDate.formatted(date: .abbreviated, time: .omitted)
+        return date.formatted(date: .abbreviated, time: .omitted)
     }
 
     init(eventStore: any EventStoreProtocol) {
@@ -57,13 +77,21 @@ final class TimelineViewModel {
     }
 
     func loadDay(_ date: Date) {
-        selectedDate = calendar.startOfDay(for: date)
+        let startOfDay = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: .now)
+        if startOfDay == today {
+            dateSelection = .today
+        } else {
+            dateSelection = .specific(startOfDay)
+        }
         lastRefreshedEvents = []
         recompute()
     }
 
     func loadToday() {
-        loadDay(.now)
+        dateSelection = .today
+        lastRefreshedEvents = []
+        recompute()
     }
 
     func navigateBackward() {
@@ -79,13 +107,21 @@ final class TimelineViewModel {
             byAdding: .day, value: 1, to: selectedDate
         ) else { return }
         let today = calendar.startOfDay(for: .now)
-        loadDay(min(next, today))
+        if next >= today {
+            loadToday()
+        } else {
+            loadDay(next)
+        }
     }
 
     func jumpToDate(_ date: Date) {
         let today = calendar.startOfDay(for: .now)
         let target = calendar.startOfDay(for: date)
-        loadDay(min(target, today))
+        if target >= today {
+            loadToday()
+        } else {
+            loadDay(target)
+        }
     }
 
     func editEventTimestamp(eventID: UUID, newTimestamp: Date) async {

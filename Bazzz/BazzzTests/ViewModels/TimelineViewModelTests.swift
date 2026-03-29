@@ -77,38 +77,38 @@ struct TimelineViewModelTests {
 
     @Test func navigateBackward() {
         let (vm, _) = makeViewModel()
-        let today = calendar.startOfDay(for: .now)
-        vm.loadDay(today)
+        vm.loadToday()
 
         vm.navigateBackward()
 
         let expected = calendar.date(
-            byAdding: .day, value: -1, to: today
+            byAdding: .day, value: -1, to: calendar.startOfDay(for: .now)
         )!
         #expect(calendar.isDate(vm.selectedDate, inSameDayAs: expected))
+        #expect(vm.dateSelection == .specific(expected))
     }
 
-    @Test func navigateForward() {
+    @Test func navigateForwardBackToToday() {
         let (vm, _) = makeViewModel()
         let yesterday = calendar.date(
             byAdding: .day, value: -1, to: calendar.startOfDay(for: .now)
         )!
         vm.loadDay(yesterday)
+        #expect(vm.dateSelection == .specific(yesterday))
 
         vm.navigateForward()
 
-        let today = calendar.startOfDay(for: .now)
-        #expect(calendar.isDate(vm.selectedDate, inSameDayAs: today))
+        #expect(vm.dateSelection == .today)
+        #expect(vm.isToday)
     }
 
     @Test func cannotNavigatePastToday() {
         let (vm, _) = makeViewModel()
-        let today = calendar.startOfDay(for: .now)
-        vm.loadDay(today)
+        vm.loadToday()
 
         vm.navigateForward()
 
-        #expect(calendar.isDate(vm.selectedDate, inSameDayAs: today))
+        #expect(vm.dateSelection == .today)
     }
 
     @Test func jumpToDate() {
@@ -117,6 +117,44 @@ struct TimelineViewModelTests {
         vm.jumpToDate(target)
 
         #expect(calendar.isDate(vm.selectedDate, inSameDayAs: target))
+        #expect(vm.dateSelection == .specific(calendar.startOfDay(for: target)))
+    }
+
+    @Test func jumpToTodaySetsDateSelectionToday() {
+        let (vm, _) = makeViewModel()
+        vm.jumpToDate(.now)
+
+        #expect(vm.dateSelection == .today)
+    }
+
+    @Test func loadDayWithTodaySetsTodaySelection() {
+        let (vm, _) = makeViewModel()
+        vm.loadDay(.now)
+
+        #expect(vm.dateSelection == .today)
+        #expect(vm.isToday)
+    }
+
+    // MARK: - DateSelection Semantics
+
+    @Test func todaySelectionAlwaysResolvesToCurrentDay() {
+        let (vm, _) = makeViewModel()
+        vm.loadToday()
+
+        // .today resolves to current day dynamically — no stale date
+        #expect(vm.dateSelection == .today)
+        let resolved = vm.selectedDate
+        #expect(calendar.isDateInToday(resolved))
+    }
+
+    @Test func specificSelectionIsFixed() {
+        let (vm, _) = makeViewModel()
+        let specificDate = makeDate(day: 15)
+        vm.loadDay(specificDate)
+
+        #expect(vm.dateSelection == .specific(calendar.startOfDay(for: specificDate)))
+        #expect(!vm.isToday)
+        #expect(vm.canNavigateForward)
     }
 
     // MARK: - Date Title
