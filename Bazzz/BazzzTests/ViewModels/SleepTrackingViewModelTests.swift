@@ -91,4 +91,58 @@ struct SleepTrackingViewModelTests {
         let elapsed = vm.elapsedDuration
         #expect(elapsed >= 299 && elapsed <= 301)
     }
+
+    // MARK: - Error Handling
+
+    @Test func recordEventErrorSetsErrorMessage() async {
+        let (vm, store, _) = makeViewModel()
+        store.shouldThrow = true
+
+        do {
+            try await vm.recordEvent(type: .wentToSleep)
+        } catch {
+            // Expected
+        }
+
+        #expect(vm.errorMessage != nil)
+    }
+
+    // MARK: - Refresh Totals
+
+    @Test func refreshTotalsRecomputesWhenEventsChange() {
+        let (vm, store, _) = makeViewModel()
+        let twoHoursAgo = Date.now.addingTimeInterval(-7200)
+
+        store.events = [
+            SleepWakeEvent(
+                timestamp: twoHoursAgo,
+                eventType: .wentToSleep
+            ),
+        ]
+        vm.refreshTotals()
+
+        #expect(vm.todaySummary.totalSleep > 0)
+    }
+
+    @Test func refreshTotalsUseCachedPeriodsWhenEventsUnchanged() {
+        let (vm, store, _) = makeViewModel()
+        let twoHoursAgo = Date.now.addingTimeInterval(-7200)
+
+        store.events = [
+            SleepWakeEvent(
+                timestamp: twoHoursAgo,
+                eventType: .wentToSleep
+            ),
+        ]
+        vm.refreshTotals()
+        let firstSummary = vm.todaySummary
+
+        // Call again without changing events — should still produce valid totals
+        vm.refreshTotals()
+        let secondSummary = vm.todaySummary
+
+        // Both should have sleep > 0 (cached periods reused)
+        #expect(firstSummary.totalSleep > 0)
+        #expect(secondSummary.totalSleep > 0)
+    }
 }

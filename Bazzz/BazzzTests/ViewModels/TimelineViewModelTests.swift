@@ -118,4 +118,57 @@ struct TimelineViewModelTests {
 
         #expect(calendar.isDate(vm.selectedDate, inSameDayAs: target))
     }
+
+    // MARK: - Date Title
+
+    @Test func dateTitleShowsTodayForCurrentDate() {
+        let (vm, _) = makeViewModel()
+        vm.loadDay(.now)
+
+        #expect(vm.dateTitle == "Today")
+    }
+
+    @Test func dateTitleShowsYesterdayForPriorDate() {
+        let (vm, _) = makeViewModel()
+        let yesterday = calendar.date(
+            byAdding: .day, value: -1, to: calendar.startOfDay(for: .now)
+        )!
+        vm.loadDay(yesterday)
+
+        #expect(vm.dateTitle == "Yesterday")
+    }
+
+    @Test func dateTitleShowsFormattedDateForOlderDates() {
+        let (vm, _) = makeViewModel()
+        let oldDate = makeDate(year: 2026, month: 1, day: 5)
+        vm.loadDay(oldDate)
+
+        // Should not be "Today" or "Yesterday"
+        #expect(vm.dateTitle != "Today")
+        #expect(vm.dateTitle != "Yesterday")
+        #expect(!vm.dateTitle.isEmpty)
+    }
+
+    // MARK: - Error Handling
+
+    @Test func editEventErrorSetsErrorMessage() async {
+        let (vm, store) = makeViewModel()
+        store.shouldThrow = true
+
+        await vm.editEventTimestamp(
+            eventID: UUID(),
+            newTimestamp: .now
+        )
+
+        #expect(vm.errorMessage != nil)
+    }
+
+    @Test func deleteEventErrorSetsErrorMessage() async {
+        let (vm, store) = makeViewModel()
+        store.shouldThrow = true
+
+        await vm.deleteEvent(eventID: UUID())
+
+        #expect(vm.errorMessage != nil)
+    }
 }

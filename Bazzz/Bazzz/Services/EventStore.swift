@@ -100,6 +100,13 @@ final class EventStore: EventStoreProtocol {
             "Edited event \(id) timestamp to \(newTimestamp)"
         )
 
+        if let state = currentState, let latest = latestEvent {
+            await notificationService?.rescheduleForStateChange(
+                newState: state,
+                stateTimestamp: latest.timestamp
+            )
+        }
+
         let event = SleepWakeEvent(
             id: id,
             timestamp: newTimestamp,
@@ -149,6 +156,15 @@ final class EventStore: EventStoreProtocol {
 
         AppLogger.events.info("Deleted event \(id)")
 
+        if let state = currentState, let latest = latestEvent {
+            await notificationService?.rescheduleForStateChange(
+                newState: state,
+                stateTimestamp: latest.timestamp
+            )
+        } else {
+            await notificationService?.cancelAll()
+        }
+
         Task {
             let ckRecordID = CKRecord.ID(recordName: recordName)
             try? await cloudKitService.delete(recordID: ckRecordID)
@@ -186,11 +202,15 @@ final class EventStore: EventStoreProtocol {
             }
         }
 
-        // Remove local records that no longer exist in CloudKit
+        // Remove local records that no longer exist in CloudKit.
+        // Only delete records with systemFields (previously confirmed on CloudKit).
+        // Records without systemFields were created locally and may not have synced yet.
         let allLocalDescriptor = FetchDescriptor<SleepWakeEventRecord>()
         let allLocal = (try? modelContext.fetch(allLocalDescriptor)) ?? []
         for localRecord in allLocal where !remoteIDs.contains(localRecord.eventID) {
-            modelContext.delete(localRecord)
+            if localRecord.systemFields != nil {
+                modelContext.delete(localRecord)
+            }
         }
 
         try modelContext.save()
@@ -200,6 +220,13 @@ final class EventStore: EventStoreProtocol {
         AppLogger.sync.notice(
             "Full sync complete: \(self.events.count) events in \(duration)"
         )
+
+        if let state = currentState, let latest = latestEvent {
+            await notificationService?.rescheduleForStateChange(
+                newState: state,
+                stateTimestamp: latest.timestamp
+            )
+        }
     }
 
     func fetchForDay(_ date: Date) -> [SleepWakeEvent] {
