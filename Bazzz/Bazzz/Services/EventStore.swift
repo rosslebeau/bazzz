@@ -81,19 +81,42 @@ final class EventStore: EventStoreProtocol {
             throw EventStoreError.eventNotFound
         }
 
+        // Capture old neighbors before the edit so we can check the gap left behind
+        let sortedBefore = events.sorted()
+        let oldPrev: EventType?
+        let oldNext: EventType?
+        if let oldIndex = sortedBefore.firstIndex(where: { $0.id == id }) {
+            oldPrev = oldIndex > 0 ? sortedBefore[oldIndex - 1].eventType : nil
+            oldNext = oldIndex < sortedBefore.count - 1
+                ? sortedBefore[oldIndex + 1].eventType : nil
+        } else {
+            oldPrev = nil
+            oldNext = nil
+        }
+
         let originalTimestamp = record.timestamp
         record.timestamp = newTimestamp
         try modelContext.save()
         reload()
 
-        if !validateAlternation() {
-            record.timestamp = originalTimestamp
-            try modelContext.save()
-            reload()
-            AppLogger.events.warning(
-                "Rejected edit of event \(id) — would create consecutive same-type events"
-            )
-            throw EventStoreError.wouldViolateAlternation
+        let sorted = events.sorted()
+        if let index = sorted.firstIndex(where: { $0.id == id }) {
+            let eventType = sorted[index].eventType
+            let prevSameType = index > 0
+                && sorted[index - 1].eventType == eventType
+            let nextSameType = index < sorted.count - 1
+                && sorted[index + 1].eventType == eventType
+            let oldNeighborsCollide = oldPrev != nil && oldPrev == oldNext
+
+            if prevSameType || nextSameType || oldNeighborsCollide {
+                record.timestamp = originalTimestamp
+                try modelContext.save()
+                reload()
+                AppLogger.events.warning(
+                    "Rejected edit of event \(id) — would create consecutive same-type events"
+                )
+                throw EventStoreError.wouldViolateAlternation
+            }
         }
 
         AppLogger.events.info(
@@ -250,15 +273,6 @@ final class EventStore: EventStoreProtocol {
         events = records.compactMap { $0.toStruct() }
     }
 
-    private func validateAlternation() -> Bool {
-        let sorted = events.sorted()
-        for i in 1..<sorted.count {
-            if sorted[i].eventType == sorted[i - 1].eventType {
-                return false
-            }
-        }
-        return true
-    }
 }
 
 enum EventStoreError: Error, Sendable, LocalizedError {
