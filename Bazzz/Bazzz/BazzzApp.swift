@@ -70,7 +70,7 @@ struct BazzzApp: App {
             syncMonitor: monitor
         )
 
-        let indicatorState = SyncIndicatorState(syncMonitor: monitor, minimumDisplayDuration: .seconds(2))
+        let indicatorState = SyncIndicatorState(syncMonitor: monitor)
         monitor.onPhaseChange = { [weak indicatorState] in
             indicatorState?.update()
         }
