@@ -100,6 +100,61 @@ struct EventStoreTests {
         #expect(store.events.count == 1)
     }
 
+    // MARK: - Add Validation
+
+    @Test func addRejectsSameTypeBeforeExistingNeighbor() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+
+        // Insert a sleep between them — next neighbor is wake, prev is sleep
+        await #expect(throws: EventStoreError.self) {
+            try await store.add(
+                eventType: .wentToSleep,
+                timestamp: Date(timeIntervalSince1970: 1500)
+            )
+        }
+        #expect(store.events.count == 2)
+    }
+
+    @Test func addRejectsSameTypeAfterExistingNeighbor() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+
+        // Insert a wake between them — prev is sleep (ok), next is wake (collision)
+        await #expect(throws: EventStoreError.self) {
+            try await store.add(
+                eventType: .wokeUp,
+                timestamp: Date(timeIntervalSince1970: 1500)
+            )
+        }
+        #expect(store.events.count == 2)
+    }
+
+    @Test func addWithPastTimestampChecksInsertionPosition() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 3000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+
+        // Add a wake event with a past timestamp before the first event.
+        // Prev: none, next: sleep — should be allowed
+        try await store.add(
+            eventType: .wokeUp,
+            timestamp: Date(timeIntervalSince1970: 500)
+        )
+        #expect(store.events.count == 3)
+    }
+
     // MARK: - Edit Events
 
     @Test func editTimestamp() async throws {
@@ -123,7 +178,7 @@ struct EventStoreTests {
         }
     }
 
-    @Test func editRejectsAlternationViolation() async throws {
+    @Test func editWithoutChangingSortPosition() async throws {
         let (store, _, _) = try makeStore()
         let t1 = Date(timeIntervalSince1970: 1000)
         let t2 = Date(timeIntervalSince1970: 2000)
@@ -133,8 +188,89 @@ struct EventStoreTests {
         try await store.add(eventType: .wokeUp, timestamp: t2)
         try await store.add(eventType: .wentToSleep, timestamp: t3)
 
-        // Edit the middle event to before the first — this would reorder
-        // and create consecutive same-type events
+        // Small adjustment to middle event — stays between same neighbors
+        let middleID = store.events.sorted()[1].id
+        let newTime = Date(timeIntervalSince1970: 2500)
+        try await store.edit(id: middleID, newTimestamp: newTime)
+
+        let edited = store.events.first(where: { $0.id == middleID })
+        #expect(edited?.timestamp == newTime)
+    }
+
+    @Test func editOnlyEvent() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        let eventID = store.events.first!.id
+
+        try await store.edit(
+            id: eventID,
+            newTimestamp: Date(timeIntervalSince1970: 5000)
+        )
+        #expect(store.events.first?.timestamp == Date(timeIntervalSince1970: 5000))
+    }
+
+    @Test func editOneOfTwoEvents() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+
+        // Move first event to after the second — swaps order, but types alternate
+        let firstID = store.events.sorted()[0].id
+        try await store.edit(
+            id: firstID,
+            newTimestamp: Date(timeIntervalSince1970: 3000)
+        )
+
+        let sorted = store.events.sorted()
+        #expect(sorted[0].eventType == .wokeUp)
+        #expect(sorted[1].eventType == .wentToSleep)
+    }
+
+    @Test func editRejectsMoveThatCreatesCollisionAtNewPosition() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+        let t3 = Date(timeIntervalSince1970: 3000)
+        let t4 = Date(timeIntervalSince1970: 4000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        try await store.add(eventType: .wentToSleep, timestamp: t3)
+        try await store.add(eventType: .wokeUp, timestamp: t4)
+
+        // Move the first sleep to between the second sleep and wake
+        // Would create: [wake, sleep, sleep, wake] at the new position
+        let firstID = store.events.sorted()[0].id
+
+        await #expect(throws: EventStoreError.self) {
+            try await store.edit(
+                id: firstID,
+                newTimestamp: Date(timeIntervalSince1970: 3500)
+            )
+        }
+
+        // Verify rollback
+        let event = store.events.first(where: { $0.id == firstID })
+        #expect(event?.timestamp == t1)
+    }
+
+    @Test func editRejectsMoveThatLeavesOldNeighborsColliding() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+        let t3 = Date(timeIntervalSince1970: 3000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        try await store.add(eventType: .wentToSleep, timestamp: t3)
+
+        // Move the middle wake to before the first sleep
+        // Old neighbors (sleep, sleep) become adjacent
         let middleID = store.events.sorted()[1].id
 
         await #expect(throws: EventStoreError.self) {
@@ -144,9 +280,80 @@ struct EventStoreTests {
             )
         }
 
-        // Verify rollback — original timestamp preserved
+        // Verify rollback
         let middleEvent = store.events.first(where: { $0.id == middleID })
         #expect(middleEvent?.timestamp == t2)
+    }
+
+    @Test func editAllowsMoveThatKeepsAlternation() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+        let t3 = Date(timeIntervalSince1970: 3000)
+        let t4 = Date(timeIntervalSince1970: 4000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        try await store.add(eventType: .wentToSleep, timestamp: t3)
+        try await store.add(eventType: .wokeUp, timestamp: t4)
+
+        // Move the second wake earlier — still after second sleep, before end
+        let lastID = store.events.sorted()[3].id
+        let newTime = Date(timeIntervalSince1970: 3500)
+        try await store.edit(id: lastID, newTimestamp: newTime)
+
+        let event = store.events.first(where: { $0.id == lastID })
+        #expect(event?.timestamp == newTime)
+    }
+
+    @Test func editFirstEventToAfterLast() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+        let t3 = Date(timeIntervalSince1970: 3000)
+        let t4 = Date(timeIntervalSince1970: 4000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        try await store.add(eventType: .wentToSleep, timestamp: t3)
+        try await store.add(eventType: .wokeUp, timestamp: t4)
+
+        // Move first sleep to after last wake — sleep at end is fine
+        // Result: [wake, sleep, wake, sleep]
+        let firstID = store.events.sorted()[0].id
+        try await store.edit(
+            id: firstID,
+            newTimestamp: Date(timeIntervalSince1970: 5000)
+        )
+
+        let sorted = store.events.sorted()
+        #expect(sorted[0].eventType == .wokeUp)
+        #expect(sorted[3].eventType == .wentToSleep)
+    }
+
+    @Test func editLastEventToBeforeFirst() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+        let t3 = Date(timeIntervalSince1970: 3000)
+        let t4 = Date(timeIntervalSince1970: 4000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        try await store.add(eventType: .wentToSleep, timestamp: t3)
+        try await store.add(eventType: .wokeUp, timestamp: t4)
+
+        // Move last wake to before first sleep — wake at start is fine
+        // Result: [wake, sleep, wake, sleep]
+        let lastID = store.events.sorted()[3].id
+        try await store.edit(
+            id: lastID,
+            newTimestamp: Date(timeIntervalSince1970: 500)
+        )
+
+        let sorted = store.events.sorted()
+        #expect(sorted[0].eventType == .wokeUp)
+        #expect(sorted[3].eventType == .wentToSleep)
     }
 
     // MARK: - Delete Events
@@ -169,6 +376,75 @@ struct EventStoreTests {
         await #expect(throws: EventStoreError.self) {
             try await store.delete(id: UUID())
         }
+    }
+
+    @Test func deleteFirstOfTwo() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+
+        let firstID = store.events.sorted()[0].id
+        try await store.delete(id: firstID)
+
+        #expect(store.events.count == 1)
+        #expect(store.events.first?.eventType == .wokeUp)
+    }
+
+    @Test func deleteLastOfTwo() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+
+        let lastID = store.events.sorted()[1].id
+        try await store.delete(id: lastID)
+
+        #expect(store.events.count == 1)
+        #expect(store.events.first?.eventType == .wentToSleep)
+    }
+
+    @Test func deleteMiddleRejectsWhenNeighborsCollide() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+        let t3 = Date(timeIntervalSince1970: 3000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        try await store.add(eventType: .wentToSleep, timestamp: t3)
+
+        // Deleting the wake would leave two sleeps adjacent
+        let middleID = store.events.sorted()[1].id
+
+        await #expect(throws: EventStoreError.self) {
+            try await store.delete(id: middleID)
+        }
+        #expect(store.events.count == 3)
+    }
+
+    @Test func deleteMiddleAllowedWhenNeighborsAlternate() async throws {
+        let (store, _, _) = try makeStore()
+        let t1 = Date(timeIntervalSince1970: 1000)
+        let t2 = Date(timeIntervalSince1970: 2000)
+        let t3 = Date(timeIntervalSince1970: 3000)
+
+        try await store.add(eventType: .wentToSleep, timestamp: t1)
+        try await store.add(eventType: .wokeUp, timestamp: t2)
+        try await store.add(eventType: .wentToSleep, timestamp: t3)
+
+        // Deleting the first sleep — wake and sleep remain, which alternate
+        let firstID = store.events.sorted()[0].id
+        try await store.delete(id: firstID)
+
+        #expect(store.events.count == 2)
+        let sorted = store.events.sorted()
+        #expect(sorted[0].eventType == .wokeUp)
+        #expect(sorted[1].eventType == .wentToSleep)
     }
 
     // MARK: - Fetch for Day

@@ -32,7 +32,23 @@ final class EventStore: EventStoreProtocol {
 
     func add(eventType: EventType, timestamp: Date) async throws {
         let start = ContinuousClock.now
-        if let currentState, currentState == eventType {
+
+        // Check neighbors at the sorted insertion position, not just the latest event
+        let sorted = events.sorted()
+        if let insertionIndex = sorted.firstIndex(where: {
+            $0.timestamp > timestamp
+        }) {
+            let prevSameType = insertionIndex > 0
+                && sorted[insertionIndex - 1].eventType == eventType
+            let nextSameType = sorted[insertionIndex].eventType == eventType
+            if prevSameType || nextSameType {
+                AppLogger.events.warning(
+                    "Blocked consecutive \(eventType.rawValue) event"
+                )
+                throw EventStoreError.consecutiveSameType
+            }
+        } else if let currentState, currentState == eventType {
+            // Appending after the latest event
             AppLogger.events.warning(
                 "Blocked consecutive \(eventType.rawValue) event"
             )
@@ -81,17 +97,17 @@ final class EventStore: EventStoreProtocol {
             throw EventStoreError.eventNotFound
         }
 
-        // Capture old neighbors before the edit so we can check the gap left behind
+        // Capture old neighbor IDs so we can detect if the event moved
         let sortedBefore = events.sorted()
-        let oldPrev: EventType?
-        let oldNext: EventType?
+        let oldPrevID: UUID?
+        let oldNextID: UUID?
         if let oldIndex = sortedBefore.firstIndex(where: { $0.id == id }) {
-            oldPrev = oldIndex > 0 ? sortedBefore[oldIndex - 1].eventType : nil
-            oldNext = oldIndex < sortedBefore.count - 1
-                ? sortedBefore[oldIndex + 1].eventType : nil
+            oldPrevID = oldIndex > 0 ? sortedBefore[oldIndex - 1].id : nil
+            oldNextID = oldIndex < sortedBefore.count - 1
+                ? sortedBefore[oldIndex + 1].id : nil
         } else {
-            oldPrev = nil
-            oldNext = nil
+            oldPrevID = nil
+            oldNextID = nil
         }
 
         let originalTimestamp = record.timestamp
@@ -100,23 +116,42 @@ final class EventStore: EventStoreProtocol {
         reload()
 
         let sorted = events.sorted()
-        if let index = sorted.firstIndex(where: { $0.id == id }) {
-            let eventType = sorted[index].eventType
-            let prevSameType = index > 0
-                && sorted[index - 1].eventType == eventType
-            let nextSameType = index < sorted.count - 1
-                && sorted[index + 1].eventType == eventType
-            let oldNeighborsCollide = oldPrev != nil && oldPrev == oldNext
+        guard let index = sorted.firstIndex(where: { $0.id == id }) else {
+            record.timestamp = originalTimestamp
+            try modelContext.save()
+            reload()
+            throw EventStoreError.eventNotFound
+        }
 
-            if prevSameType || nextSameType || oldNeighborsCollide {
-                record.timestamp = originalTimestamp
-                try modelContext.save()
-                reload()
-                AppLogger.events.warning(
-                    "Rejected edit of event \(id) — would create consecutive same-type events"
-                )
-                throw EventStoreError.wouldViolateAlternation
-            }
+        let eventType = sorted[index].eventType
+        let prevSameType = index > 0
+            && sorted[index - 1].eventType == eventType
+        let nextSameType = index < sorted.count - 1
+            && sorted[index + 1].eventType == eventType
+
+        // If the event moved, check whether old neighbors now collide
+        let newPrevID = index > 0 ? sorted[index - 1].id : nil
+        let newNextID = index < sorted.count - 1
+            ? sorted[index + 1].id : nil
+        let eventMoved = newPrevID != oldPrevID || newNextID != oldNextID
+        let oldNeighborsCollide: Bool
+        if eventMoved, let oldPrevID, let oldNextID,
+           let pi = sorted.firstIndex(where: { $0.id == oldPrevID }),
+           pi + 1 < sorted.count, sorted[pi + 1].id == oldNextID {
+            oldNeighborsCollide =
+                sorted[pi].eventType == sorted[pi + 1].eventType
+        } else {
+            oldNeighborsCollide = false
+        }
+
+        if prevSameType || nextSameType || oldNeighborsCollide {
+            record.timestamp = originalTimestamp
+            try modelContext.save()
+            reload()
+            AppLogger.events.warning(
+                "Rejected edit of event \(id) — would create consecutive same-type events"
+            )
+            throw EventStoreError.wouldViolateAlternation
         }
 
         AppLogger.events.info(
